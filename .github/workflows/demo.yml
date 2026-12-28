@@ -18,12 +18,11 @@ jobs:
   build:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: peaceiris/actions-hugo@v3
         with:
-          hugo-version: 0.147.2
-          extended: true
-      - uses: actions/configure-pages@v5
+          hugo-version: 0.173.2 # keep equal to HUGO_PIN in ci.yml
+      - uses: actions/configure-pages@v6
         id: pages
       - name: build the demo
         # The demo lives under /hugo-theme-c64-boot/, which is also the test
@@ -31,7 +30,7 @@ jobs:
         run: |
           hugo --source exampleSite --themesDir ../.. --gc --minify \
                --baseURL "${{ steps.pages.outputs.base_url }}/"
-      - uses: actions/upload-pages-artifact@v3
+      - uses: actions/upload-pages-artifact@v5
         with:
           path: exampleSite/public
 
@@ -42,5 +41,5 @@ jobs:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}
     steps:
-      - uses: actions/deploy-pages@v4
+      - uses: actions/deploy-pages@v5
         id: deployment
