@@ -1,7 +1,7 @@
 # C64 Boot — a Hugo theme
 
 [![ci](https://github.com/FPGArtktic/hugo-theme-c64-boot/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/FPGArtktic/hugo-theme-c64-boot/actions/workflows/ci.yml)
-[![hugo extended 0.146.0 or newer](https://img.shields.io/badge/hugo-extended%20%E2%89%A5%200.146.0-ff4088?logo=hugo&logoColor=white)](https://gohugo.io/)
+[![hugo 0.146.0 or newer](https://img.shields.io/badge/hugo-%E2%89%A5%200.146.0-ff4088?logo=hugo&logoColor=white)](https://gohugo.io/)
 [![licence MIT plus OFL 1.1](https://img.shields.io/badge/licence-MIT%20%2B%20OFL%201.1-8fd3d8)](#licences)
 [![javascript optional](https://img.shields.io/badge/javascript-optional-e3a0d5)](#what-it-does)
 [![no external requests](https://img.shields.io/badge/external%20requests-none-9ad284)](#what-it-does)
@@ -16,23 +16,29 @@ self-hosted.
 ![The default palette, nice-city](https://raw.githubusercontent.com/FPGArtktic/hugo-theme-c64-boot/main/images/screenshot.png)
 
 - **Demo:** <https://fpgartktic.github.io/hugo-theme-c64-boot/>
-- **Hugo:** extended, 0.146.0 or newer (new template layout)
+- **Hugo:** 0.146.0 or newer, tested up to 0.173.2 — see [Compatibility](#compatibility)
 - **Licence:** theme code MIT, bundled fonts SIL OFL 1.1 — see [Licences](#licences)
 
 ## Compatibility
 
-**Hugo extended is required** — the theme builds its CSS and JavaScript with
-Hugo Pipes. Nothing else is: no Go toolchain, no Node, no npm, no Sass.
+**Hugo 0.146.0 or newer, and nothing else**: no Go toolchain, no Node, no npm,
+no Sass. Which download to take depends on the version:
+
+- **0.170.0 and newer** — there is only one Hugo; the separate *extended*
+  edition was discontinued. Take the normal download.
+- **older than 0.170.0** — take the *extended* edition, which is what the theme
+  declares and what CI tests at the minimum version.
 
 | Hugo | What CI does with it |
 |---|---|
-| extended **0.146.0** — the declared minimum | built on every push; a break here fails the build |
-| extended **latest** | built on every push, allowed to fail so a new release cannot block a merge |
+| **0.146.0** extended — the declared minimum | built on every push; a break here fails the build |
+| **0.173.2** — the pinned version | built on every push, used by every other check and by the demo |
+| **latest** | built on every push but allowed to fail, so a new release cannot block a merge; the weekly run does fail on it |
 
 0.146.0 is the floor because this theme uses the template layout introduced
 there: `layouts/baseof.html`, `layouts/_partials/`, `layouts/_shortcodes/`.
 
-Checked on every push, on the pinned Hugo:
+Checked on every push, on the pinned Hugo (Lighthouse on pull requests only):
 
 | Check | Result |
 |---|---|
@@ -42,7 +48,7 @@ Checked on every push, on the pinned Hugo:
 | axe-core, WCAG 2.2 A + AA, every page of the build | 0 violations, normal and reduced motion |
 | html-validate, stylelint, eslint, prettier | 0 errors |
 | Internal links and fragments | 0 broken |
-| Lighthouse (pull requests) | performance, a11y, best-practices, SEO **100**; CLS **0** |
+| Lighthouse, four representative pages | performance, a11y, best-practices, SEO ≥ 95; CLS 0 |
 | Home page, transferred | ≈ 42 KB including the font |
 
 ---
@@ -296,9 +302,57 @@ make check     # build + integrity + external-request guard + contrast + lint
 make shots     # regenerate images/ from exampleSite (needs a headless browser)
 ```
 
-`make check` runs exactly what CI runs, so air-gapped work never depends on
-GitHub. The linters are fetched with `npx --yes` and nothing is installed into
-the repository.
+`make check` covers everything in CI that does not need a browser, so
+air-gapped work never depends on GitHub for the build, the guards or the
+contrast check. The linters are fetched with `npx --yes` (Node 22.22 or newer)
+and nothing is installed into the repository. axe has its own target,
+`make axe`; the setup is described in the `Makefile`.
+
+### CI/CD
+
+Four files in `.github/`, each with one job to do:
+
+| File | Runs on | What it does |
+|---|---|---|
+| `workflows/ci.yml` | every push and pull request, Mondays, by hand | verifies; never publishes anything |
+| `workflows/demo.yml` | push to `main`, by hand | builds `exampleSite` and deploys it to GitHub Pages as the [live demo](https://fpgartktic.github.io/hugo-theme-c64-boot/) |
+| `workflows/release.yml` | a pushed `v*` tag | creates the GitHub release with generated notes |
+| `dependabot.yml` | weekly | opens pull requests for new versions of the GitHub Actions |
+
+`demo.yml` does not wait for `ci.yml`: merge to `main` only when the pull
+request is green.
+
+The jobs in `ci.yml`, and how to run each one locally:
+
+| Job | What fails it | Locally |
+|---|---|---|
+| `build` | any Hugo warning, on the three versions listed under [Compatibility](#compatibility) | `make build` |
+| `integrity and origin` | a changed font file, a contrast below 4.5:1, a host missing from `external-allowlist.txt` | `make guard contrast` |
+| `lint` | stylelint, eslint, prettier, html-validate, a broken internal link | `make lint links` |
+| `axe` | any WCAG 2.2 A or AA violation on any page, with and without reduced motion | `make axe` |
+| `lighthouse` (pull requests only) | a category below 95, or any layout shift | see `lighthouserc.json` |
+
+**When the Monday run is red**, something outside this repository changed: a
+new Hugo release or a new linter version. The failing job says which. GitHub
+pauses scheduled workflows after 60 days without activity in the repository;
+re-enable it on the Actions tab.
+
+**Moving to a newer Hugo.** Dependabot does not track Hugo, so this is manual:
+
+1. Run `make check HUGO=/path/to/new/hugo`.
+2. Change the version in `ci.yml` (`HUGO_PIN` and the `build` matrix), in
+   `demo.yml`, and in this README.
+3. Open a pull request, and merge it when it is green.
+
+Raise the minimum only when the theme needs a newer feature: `min` in
+`hugo.toml`, `min_version` in `theme.toml`, the `build` matrix, this README.
+
+**Releasing.** Tag a green `main`; sites pin their submodule to the tag:
+
+```sh
+git tag v1.2.3
+git push origin v1.2.3
+```
 
 ---
 
