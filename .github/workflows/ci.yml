@@ -3,35 +3,48 @@ name: ci
 on:
   push:
   pull_request:
+  # Hugo and the npx linters move without a commit here. A weekly run is what
+  # notices; on this trigger the `latest` build is not allowed to fail.
+  schedule:
+    - cron: "17 5 * * 1"
+  workflow_dispatch:
 
 permissions:
   contents: read
 
 env:
-  HUGO_PIN: 0.147.2
+  # Bump together with the matrix below and demo.yml: see "CI/CD" in README.md.
+  HUGO_PIN: 0.173.2
 
 jobs:
   build:
     name: build (hugo ${{ matrix.hugo }})
     runs-on: ubuntu-latest
-    continue-on-error: ${{ matrix.experimental }}
+    continue-on-error: ${{ matrix.experimental && github.event_name != 'schedule' }}
     strategy:
       fail-fast: false
       matrix:
         include:
-          # The floor the theme declares, and the ceiling it has to survive.
+          # The floor the theme declares, the version everything else in CI
+          # uses, and the ceiling it has to survive. Hugo 0.170 dropped the
+          # extended edition, so only the floor still asks for it.
           - hugo: 0.146.0
+            extended: true
+            experimental: false
+          - hugo: 0.173.2
+            extended: false
             experimental: false
           - hugo: latest
+            extended: false
             experimental: true
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           submodules: recursive
       - uses: peaceiris/actions-hugo@v3
         with:
           hugo-version: ${{ matrix.hugo }}
-          extended: true
+          extended: ${{ matrix.extended }}
       - name: build exampleSite
         run: hugo --source exampleSite --themesDir ../.. --gc --minify --panicOnWarning
 
@@ -39,11 +52,10 @@ jobs:
     name: integrity and origin
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: peaceiris/actions-hugo@v3
         with:
           hugo-version: ${{ env.HUGO_PIN }}
-          extended: true
       - name: font integrity
         run: sha256sum -c fonts.sha256
       - name: contrast (WCAG AA in every palette)
@@ -55,12 +67,11 @@ jobs:
     name: lint
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: peaceiris/actions-hugo@v3
         with:
           hugo-version: ${{ env.HUGO_PIN }}
-          extended: true
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         with:
           node-version: 22
       - name: build exampleSite
@@ -82,12 +93,11 @@ jobs:
     name: axe
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: peaceiris/actions-hugo@v3
         with:
           hugo-version: ${{ env.HUGO_PIN }}
-          extended: true
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         with:
           node-version: 22
       - name: build exampleSite
@@ -111,12 +121,11 @@ jobs:
     runs-on: ubuntu-latest
     if: github.event_name == 'pull_request'
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: peaceiris/actions-hugo@v3
         with:
           hugo-version: ${{ env.HUGO_PIN }}
-          extended: true
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         with:
           node-version: 22
       - name: build exampleSite
